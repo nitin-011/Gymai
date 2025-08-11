@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import mockApiClient from '../api/mockApiClient';
+import apiClient from '../api/apiClient';
 
 const useFitnessData = (isLoggedIn, currentUserId, planCreationDate) => {
     const [logs, setLogs] = useState({ diet: [], workout: [] });
@@ -14,7 +14,6 @@ const useFitnessData = (isLoggedIn, currentUserId, planCreationDate) => {
     const fetchInitialData = async () => {
         if (!isLoggedIn) return;
         setIsLoadingData(true);
-        
         try {
             await Promise.all([
                 fetchLogs(),
@@ -31,31 +30,47 @@ const useFitnessData = (isLoggedIn, currentUserId, planCreationDate) => {
     };
 
     const fetchLogs = async () => {
-        const dietLogs = await mockApiClient.getDietHistory();
-        const workoutLogs = await mockApiClient.getWorkoutHistory();
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-        setLogs({
-            diet: dietLogs.history.filter(log => new Date(log.date) >= sevenDaysAgo),
-            workout: workoutLogs.history.filter(log => new Date(log.date) >= sevenDaysAgo),
-        });
+        try {
+            const dietResponse = await apiClient.get('/diet/logs/me');
+            const workoutResponse = await apiClient.get('/workout/history/me');
+            
+            const sevenDaysAgo = new Date();
+            sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    
+            setLogs({
+                diet: dietResponse.data.history.filter(log => new Date(log.date) >= sevenDaysAgo),
+                workout: workoutResponse.data.history.filter(log => new Date(log.date) >= sevenDaysAgo),
+            });
+        } catch (error) {
+            console.error('Failed to fetch logs:', error);
+            setLogs({ diet: [], workout: [] });
+        }
     };
-
+    
     const fetchProfile = async () => {
-        const profileData = await mockApiClient.getProfile();
-        setProfile(profileData.data);
+        try {
+            const response = await apiClient.get('/user/profile/me');
+            setProfile(response.data.data);
+        } catch (error) {
+            console.error('Failed to fetch profile:', error);
+            setProfile({});
+        }
     };
-
+    
     const fetchRewards = async () => {
-        const rewardData = await mockApiClient.getRewardStatus();
-        setRewards({
-            points: rewardData.points,
-            status: rewardData.rewards,
-            achievements: rewardData.achievements
-        });
+        try {
+            const response = await apiClient.get('/reward/status/me');
+            setRewards({
+                points: response.data.points,
+                status: response.data.rewards,
+                achievements: response.data.achievements
+            });
+        } catch (error) {
+            console.error('Failed to fetch rewards:', error);
+            setRewards({ points: 0, status: '', achievements: [] });
+        }
     };
-
+    
     const fetchCalendarData = async () => {
         const data = {};
         if (planCreationDate) {
@@ -64,7 +79,13 @@ const useFitnessData = (isLoggedIn, currentUserId, planCreationDate) => {
                 const date = new Date(startDate);
                 date.setDate(startDate.getDate() + i);
                 const dateStr = date.toISOString().slice(0, 10);
-                data[dateStr] = await mockApiClient.getDailyReport(dateStr);
+                try {
+                    const response = await apiClient.get(`/progress/daily-report?date=${dateStr}`);
+                    data[dateStr] = response.data;
+                } catch (error) {
+                    console.error(`Failed to fetch daily report for ${dateStr}:`, error);
+                    data[dateStr] = { workout: 'No data.', meals: ['No data.'] };
+                }
             }
         } else {
             const today = new Date();
@@ -72,29 +93,45 @@ const useFitnessData = (isLoggedIn, currentUserId, planCreationDate) => {
                 const date = new Date(today);
                 date.setDate(today.getDate() - i);
                 const dateStr = date.toISOString().slice(0, 10);
-                data[dateStr] = await mockApiClient.getDailyReport(dateStr);
+                try {
+                    const response = await apiClient.get(`/progress/daily-report?date=${dateStr}`);
+                    data[dateStr] = response.data;
+                } catch (error) {
+                    console.error(`Failed to fetch daily report for ${dateStr}:`, error);
+                    data[dateStr] = { workout: 'No data.', meals: ['No data.'] };
+                }
             }
         }
         setCalendarData(data);
     };
-
+    
     const fetchAnalytics = async () => {
-        const report = await mockApiClient.getWeeklyReport();
-        setAnalytics(report.analytics);
+        try {
+            const response = await apiClient.get('/progress/weekly-report');
+            setAnalytics(response.data.analytics);
+        } catch (error) {
+            console.error('Failed to fetch analytics:', error);
+            setAnalytics(null);
+        }
     };
-
+    
     const fetchDailyReport = async (date) => {
         setSelectedCalendarDate(date);
-        const report = await mockApiClient.getDailyReport(date);
-        setDailyReport(report);
+        try {
+            const response = await apiClient.get(`/progress/daily-report?date=${date}`);
+            setDailyReport(response.data);
+        } catch (error) {
+            console.error('Failed to fetch daily report:', error);
+            setDailyReport({ workout: 'No data.', meals: ['No data.'] });
+        }
     };
-
+    
     useEffect(() => {
         if (isLoggedIn && currentUserId) {
             fetchInitialData();
         }
     }, [isLoggedIn, currentUserId, planCreationDate]);
-
+    
     return {
         logs,
         profile,

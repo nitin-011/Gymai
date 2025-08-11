@@ -1,6 +1,6 @@
 import React from 'react';
 import Button from '../ui/Button';
-import { MenuIcon } from '../../assets/icons/Icons';
+import { MenuIcon } from '../../assets/Icons';
 
 const Header = ({ onMenuClick, title }) => {
     return (
